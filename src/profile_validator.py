@@ -1,7 +1,7 @@
 """Profile validator: a Python port of Week 2's profile-validator.ts.
 
 is_notified(user) returns the user's notifications setting, or False when
-'settings' or 'notifications' is missing, without raising an error.
+'settings' or 'notifications' is missing or malformed, without raising an error.
 """
 
 # In TypeScript a Profile was a type with an optional settings object.
@@ -28,9 +28,17 @@ test_user_3 = {
 
 
 def is_notified(user: dict) -> bool:
-    """Python version of: user.settings?.notifications ?? false"""
-    settings = user.get("settings") or {}  # 'or {}' also covers settings set to None
-    return settings.get("notifications", False)
+    """Python version of: user.settings?.notifications ?? false
+
+    Returns False, without raising, when settings is missing, None or not a dict,
+    or when notifications is missing or not a real True/False value.
+    """
+    settings = user.get("settings")
+    if not isinstance(settings, dict):  # missing, None, or a malformed value like "" or []
+        return False
+    notifications = settings.get("notifications", False)
+    # Type hints aren't enforced at run time, so make sure we really return a bool
+    return notifications if isinstance(notifications, bool) else False
 
 
 if __name__ == "__main__":
