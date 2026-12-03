@@ -132,3 +132,21 @@ pytest experiments/ -s -k pass_at_k   # just pass at k, with its score printed
 | `test_question_1_pass_at_k` | Asks question 1 ten times; at least 8 answers must pass `rule_check`. The answers are random, so this can pass or fail from run to run. |
 
 A failure here means the check and my judgement **disagree**. That disagreement is the finding, not a bug in the test. Expected: 4 rule disagreements (q2d, q3d, q4d, q5d) and 5 similarity disagreements (q1b, q2b, q3b, q4b, q5b).
+
+## Day 14: chatbot experiments
+
+`experiments/` holds experiments, not regression tests. `pytest.ini` only collects `tests/`, so a plain `pytest` never runs them. Run them on their own:
+
+```bash
+pytest experiments/
+```
+
+`experiments/test_chatbot_rules.py` compares automated checks with my own good/bad labels for the chatbot's 20 answers:
+
+| Test | What it does |
+|---|---|
+| `test_rule_check_agrees_with_my_label` | `rule_check(question, answer)` uses key phrases and numbers from the returns policy. One row per answer. |
+| `test_similarity_agrees_with_my_label` | `difflib.SequenceMatcher` score against the matching policy line; passes at 0.65 or above. |
+| `test_question_1_pass_at_k` | Asks question 1 ten times; passes if at least 8 answers pass `rule_check`. The bot is random, so this can pass or fail between runs. |
+
+A failure here means a check **disagrees with my judgement**, not that the chatbot regressed. Expected: 4 rule disagreements (q2d, q3d, q4d, q5d), 5 similarity disagreements (q1b, q2b, q3b, q4b, q5b), and a pass@k result that varies.
