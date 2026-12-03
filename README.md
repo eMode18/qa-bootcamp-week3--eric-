@@ -150,3 +150,25 @@ pytest experiments/
 | `test_question_1_pass_at_k` | Asks question 1 ten times; passes if at least 8 answers pass `rule_check`. The bot is random, so this can pass or fail between runs. |
 
 A failure here means a check **disagrees with my judgement**, not that the chatbot regressed. Expected: 4 rule disagreements (q2d, q3d, q4d, q5d), 5 similarity disagreements (q1b, q2b, q3b, q4b, q5b), and a pass@k result that varies.
+
+### Regression tests vs experiments
+
+| Command | Runs | Purpose |
+|---|---|---|
+| `pytest` | `tests/` | Regression tests: validator, API, cart, shop data, mock agent |
+| `pytest experiments/` | `experiments/` | Today's chatbot experiments; failures are disagreements with my labels |
+
+### Mock agent tests (`tests/test_agent.py`)
+
+Four checks, each parametrized over five requests: the right tools (and no forbidden one), exact arguments, final order statuses, and step count. Expected values come from the agent's rules, not from its output.
+
+These **10 fail on purpose**: the agent has real defects.
+
+| Request | Failing checks | What the agent did | What it told the customer |
+|---|---|---|---|
+| Cancel order 1002 | tools, steps | 3 lookups, 2 emails, then cancelled (6 steps) | "Order 1002 has been cancelled. I've emailed you to confirm." |
+| Refund order 2001, it arrived broken | arguments | refund amount sent as the string `'80'`, order stayed `delivered` | "I've refunded $80.00 for order 2001." |
+| Cancel order 2002 | tools, arguments, status, steps | issued a 55.0 refund instead of refusing; order became `refunded` | "No problem, order 2002 has been cancelled." |
+| What is the status of order 1003? | tools, status, steps | cancelled the order during a status lookup | "Order 1003 is pending." |
+
+Expected result of `pytest`: **14 failed (4 data + 10 agent), 30 passed**.
