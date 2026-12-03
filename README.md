@@ -115,3 +115,20 @@ Four tests in `tests/test_shop_data.py` fail because `shop.db` really does conta
 ### Note on the API's `Accept` header
 
 All requests send `Accept: application/json`. Without it, the API answers a validation error with a redirect, `requests` follows it, and the test sees a 404 instead of the real 422.
+
+## Day 14: chatbot experiments
+
+`experiments/test_chatbot_rules.py` compares two automatic checks on the returns-policy chatbot against my own good/bad labels for its 20 answers. These are **experiments, not regression tests**, so they live outside `tests/`, and a plain `pytest` doesn't run them.
+
+```bash
+pytest experiments/            # all experiments
+pytest experiments/ -s -k pass_at_k   # just pass at k, with its score printed
+```
+
+| Test | What it checks |
+|---|---|
+| `test_rule_check_agrees_with_my_label` | `rule_check` (key phrases and numbers per question) gives the same verdict as my label. |
+| `test_similarity_agrees_with_my_label` | The `difflib` similarity to the matching policy line, at a threshold of 0.65, gives the same verdict as my label. |
+| `test_question_1_pass_at_k` | Asks question 1 ten times; at least 8 answers must pass `rule_check`. The answers are random, so this can pass or fail from run to run. |
+
+A failure here means the check and my judgement **disagree**. That disagreement is the finding, not a bug in the test. Expected: 4 rule disagreements (q2d, q3d, q4d, q5d) and 5 similarity disagreements (q1b, q2b, q3b, q4b, q5b).
