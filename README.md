@@ -75,3 +75,43 @@ from agent import run_agent
 | 4. No product has negative stock | Holds: 0 rows |
 | 5. Every order has at least one item | Broken: 2 orders have no items |
 | Stretch: order total = sum of quantity × unit price | Broken: 1 order's total doesn't match its items |
+
+## Day 13: running the tests
+
+Activate the virtual environment, then from the repo root:
+
+```bash
+pytest            # everything
+pytest -v         # one line per test
+pytest tests/test_cart.py   # one file
+```
+
+The API tests need internet access. The `timeout=10` on every request makes a slow or down API fail after 10 seconds instead of hanging.
+
+| File | What it covers |
+|---|---|
+| `tests/test_profile_validator.py` | `is_notified` from `src/profile_validator.py`: one parametrized test, six cases (on, off, no settings, no notifications, `settings` is `None`, a non-bool value). |
+| `tests/test_api.py` | `GET /products` returns 200 with a `total` greater than 0, and the first product has a name and a positive price. Read-only, so no cleanup. |
+| `tests/test_cart.py` | Adding a product to a cart works and shows up in `GET /carts/{id}`; a missing `quantity` is rejected with 422. |
+| `tests/test_shop_data.py` | The data rules from `sql/data-quality.sql`, run against `data/shop.db`. |
+| `tests/conftest.py` | Fixtures: `cart` creates a cart and deletes it afterwards, even when the test fails; `db` opens `shop.db` **read-only** and closes it afterwards. |
+| `tests/test_pytest_basics.py`, `test_more_assertions.py`, `test_user_management.py` | Code-along practice from the pytest video. |
+
+`python python_basics/requests_basics.py` prints the status code and product total from the API.
+
+### Tests that fail on purpose
+
+Four tests in `tests/test_shop_data.py` fail because `shop.db` really does contain bad data. They are doing their job:
+
+| Test | Rows that break the rule |
+|---|---|
+| `test_every_order_has_a_customer` | 3 orders (1, 24, 48) point at customers that don't exist |
+| `test_no_two_customers_share_an_email` | 2 email addresses are each used by 2 customers |
+| `test_every_order_item_has_quantity_of_at_least_1` | 4 items have a quantity of 0 or less |
+| `test_every_order_has_at_least_one_item` | 2 orders (11, 36) have no items |
+
+`test_no_product_has_negative_stock` passes, which shows the `db` fixture and the query approach work. Expected result: **4 failed, 20 passed**.
+
+### Note on the API's `Accept` header
+
+All requests send `Accept: application/json`. Without it, the API answers a validation error with a redirect, `requests` follows it, and the test sees a 404 instead of the real 422.
