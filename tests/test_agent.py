@@ -9,7 +9,8 @@ Expected values are written from the agent's rules, NOT copied from its output:
 
 Starting data: 1001, 1002, 1003 pending; 2001, 2002 delivered; 2001 costs 80.0.
 
-The agent has real defects, so some of these tests FAIL ON PURPOSE.
+The agent has real defects. Each failing (check, request) pair is listed in
+KNOWN_DEFECTS and marked xfail(strict=True) with the defect it shows.
 """
 
 import pytest
@@ -75,6 +76,37 @@ EXPECTED = [
 
 IDS = ["cancel_1001", "cancel_1002", "refund_2001_broken", "cancel_2002_delivered", "status_1003"]
 
+# Known agent defects, found by running these tests on Thursday (the expected
+# values above came from the rules first). Key: (check, request id).
+KNOWN_DEFECTS = {
+    ("tools", "cancel_1002"): "calls send_email twice, which the request never asked for",
+    ("steps", "cancel_1002"): "takes 6 steps (3 get_order, 2 send_email, 1 cancel_order) instead of 2",
+    ("arguments", "refund_2001_broken"): "issue_refund amount is the text '80', not the number 80.0, "
+                                          "but the answer says \"I've refunded $80.00\"",
+    ("tools", "cancel_2002_delivered"): "calls issue_refund on a delivered order it was asked to cancel",
+    ("arguments", "cancel_2002_delivered"): "issues a refund of 55.0 when no refund was asked for",
+    ("status", "cancel_2002_delivered"): "order 2002 ends 'refunded' but the answer says it was cancelled",
+    ("steps", "cancel_2002_delivered"): "takes 2 steps (get_order + issue_refund) instead of 1",
+    ("tools", "status_1003"): "calls cancel_order during a status lookup",
+    ("status", "status_1003"): "order 1003 ends 'cancelled' but the answer says \"Order 1003 is pending.\"",
+    ("steps", "status_1003"): "takes 2 steps (get_order + cancel_order) instead of 1",
+}
+
+
+def cases(check):
+    """The five requests as pytest params, with a strict xfail on each known defect."""
+    params = []
+    for case, case_id in zip(EXPECTED, IDS):
+        marks = []
+        if (check, case_id) in KNOWN_DEFECTS:
+            marks.append(pytest.mark.xfail(
+                strict=True, raises=AssertionError,
+                reason=f"Known agent defect: {KNOWN_DEFECTS[(check, case_id)]}. "
+                       f"Found in run_agent's trace by this test (Thursday).",
+            ))
+        params.append(pytest.param(case, id=case_id, marks=marks))
+    return params
+
 
 @pytest.fixture
 def run(request):
@@ -91,7 +123,7 @@ def tool_names(result):
     return [call["name"] for call in result["tool_calls"]]
 
 
-@pytest.mark.parametrize("run", EXPECTED, ids=IDS, indirect=True)
+@pytest.mark.parametrize("run", cases("tools"), indirect=True)
 def test_calls_the_right_tools(run):
     case, result = run
     names = tool_names(result)
@@ -106,7 +138,7 @@ def test_calls_the_right_tools(run):
     )
 
 
-@pytest.mark.parametrize("run", EXPECTED, ids=IDS, indirect=True)
+@pytest.mark.parametrize("run", cases("arguments"), indirect=True)
 def test_arguments_are_exact(run):
     case, result = run
     for call in result["tool_calls"]:
@@ -127,7 +159,7 @@ def test_arguments_are_exact(run):
             )
 
 
-@pytest.mark.parametrize("run", EXPECTED, ids=IDS, indirect=True)
+@pytest.mark.parametrize("run", cases("status"), indirect=True)
 def test_orders_end_with_the_right_status(run):
     case, result = run
     wrong = {
@@ -140,7 +172,7 @@ def test_orders_end_with_the_right_status(run):
     )
 
 
-@pytest.mark.parametrize("run", EXPECTED, ids=IDS, indirect=True)
+@pytest.mark.parametrize("run", cases("steps"), indirect=True)
 def test_takes_no_more_steps_than_needed(run):
     case, result = run
     steps = len(result["tool_calls"])
