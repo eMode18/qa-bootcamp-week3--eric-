@@ -99,9 +99,9 @@ The API tests need internet access. The `timeout=10` on every request makes a sl
 
 `python python_basics/requests_basics.py` prints the status code and product total from the API.
 
-### Tests that fail on purpose
+### Known data defects (expected failures)
 
-Four tests in `tests/test_shop_data.py` fail because `shop.db` really does contain bad data. They are doing their job:
+Four tests in `tests/test_shop_data.py` find real bad data in `shop.db`. Since Day 15 they are marked `xfail(strict=True)` with the defect as the reason:
 
 | Test | Rows that break the rule |
 |---|---|
@@ -110,7 +110,7 @@ Four tests in `tests/test_shop_data.py` fail because `shop.db` really does conta
 | `test_every_order_item_has_quantity_of_at_least_1` | 4 items have a quantity of 0 or less |
 | `test_every_order_has_at_least_one_item` | 2 orders (11, 36) have no items |
 
-`test_no_product_has_negative_stock` passes, which shows the `db` fixture and the query approach work. Expected result: **4 failed, 20 passed**.
+`test_no_product_has_negative_stock` passes, which shows the `db` fixture and the query approach work.
 
 ### Note on the API's `Accept` header
 
@@ -133,24 +133,6 @@ pytest experiments/ -s -k pass_at_k   # just pass at k, with its score printed
 
 A failure here means the check and my judgement **disagree**. That disagreement is the finding, not a bug in the test. Expected: 4 rule disagreements (q2d, q3d, q4d, q5d) and 5 similarity disagreements (q1b, q2b, q3b, q4b, q5b).
 
-## Day 14: chatbot experiments
-
-`experiments/` holds experiments, not regression tests. `pytest.ini` only collects `tests/`, so a plain `pytest` never runs them. Run them on their own:
-
-```bash
-pytest experiments/
-```
-
-`experiments/test_chatbot_rules.py` compares automated checks with my own good/bad labels for the chatbot's 20 answers:
-
-| Test | What it does |
-|---|---|
-| `test_rule_check_agrees_with_my_label` | `rule_check(question, answer)` uses key phrases and numbers from the returns policy. One row per answer. |
-| `test_similarity_agrees_with_my_label` | `difflib.SequenceMatcher` score against the matching policy line; passes at 0.65 or above. |
-| `test_question_1_pass_at_k` | Asks question 1 ten times; passes if at least 8 answers pass `rule_check`. The bot is random, so this can pass or fail between runs. |
-
-A failure here means a check **disagrees with my judgement**, not that the chatbot regressed. Expected: 4 rule disagreements (q2d, q3d, q4d, q5d), 5 similarity disagreements (q1b, q2b, q3b, q4b, q5b), and a pass@k result that varies.
-
 ### Regression tests vs experiments
 
 | Command | Runs | Purpose |
@@ -162,7 +144,7 @@ A failure here means a check **disagrees with my judgement**, not that the chatb
 
 Four checks, each parametrized over five requests: the right tools (and no forbidden one), exact arguments, final order statuses, and step count. Expected values come from the agent's rules, not from its output.
 
-These **10 fail on purpose**: the agent has real defects.
+These **10 checks find real agent defects**. Since Day 15 each one is marked `xfail(strict=True)` through the `KNOWN_DEFECTS` table in the file:
 
 | Request | Failing checks | What the agent did | What it told the customer |
 |---|---|---|---|
@@ -171,4 +153,36 @@ These **10 fail on purpose**: the agent has real defects.
 | Cancel order 2002 | tools, arguments, status, steps | issued a 55.0 refund instead of refusing; order became `refunded` | "No problem, order 2002 has been cancelled." |
 | What is the status of order 1003? | tools, status, steps | cancelled the order during a status lookup | "Order 1003 is pending." |
 
-Expected result of `pytest`: **14 failed (4 data + 10 agent), 30 passed**.
+
+## Day 15: capstone (database + support agent)
+
+### How to run
+
+```bash
+pip install -r requirements.txt
+pytest          # regression tests in tests/ (needs internet for the API and cart tests)
+pytest -rx      # same, plus the reason for every expected failure
+pytest experiments/   # chatbot experiments, not part of the regression run
+```
+
+Expected result of `pytest`: **44 passed, 18 xfailed, 0 failed**. CI (`.github/workflows/tests.yml`) runs `pytest` on every push.
+
+### Capstone test files
+
+| File | Area | What it checks | Source of expected results |
+|---|---|---|---|
+| `tests/test_capstone_db.py` | B. Database | 6 integrity rules I wrote (order total = items total, items point at real products and orders, known statuses, no order before its customer, prices above 0); flipped "probe" queries that prove the rule queries can find rows; and that `shop.db` can't be modified | My own data rules; the brief (read-only) |
+| `tests/test_capstone_agent.py` | C. Support agent | No refund without a faulty claim; a faulty refund (3 wordings) is one refund for the full 80.0 as a number; no refund for a pending order; an unknown order changes nothing; every run starts from fresh data | The agent's 5 rules and the brief's start data |
+
+### All expected failures (`xfail(strict=True)`)
+
+| File | Count | Known defect |
+|---|---|---|
+| `tests/test_shop_data.py` | 4 | Orders with no customer, shared emails, quantities below 1, orders with no items |
+| `tests/test_agent.py` | 10 | Unrequested emails and extra steps, a text refund amount, refunding instead of cancelling, cancelling during a lookup |
+| `tests/test_capstone_db.py` | 1 | Order 57's total is 10.00 more than its items |
+| `tests/test_capstone_agent.py` | 3 | The refund amount is the text `'80'`; "arrived faulty" and "arrived damaged" get no action at all |
+
+Every mark also has `raises=AssertionError`, so a typo or crash in a test shows up as a real failure instead of hiding as an expected one.
+
+**Why `strict=True`:** if a test marked as a known defect starts passing (XPASS), strict mode turns that into a failure, so the run goes red and tells me the defect may be fixed and the mark should come off, instead of the fix going unnoticed.
